@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Buku Tamu Terdistribusi</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Buku Tamu Terdistribusi</h1>
+    <p class="sub">Load balancing + fault tolerance + replikasi data</p>
+
+    <section class="card">
+      <h2>Status Server</h2>
+      <div id="servers" class="servers"></div>
+      <p class="served">Request terakhir dilayani oleh: <strong id="served-by">-</strong></p>
+    </section>
+
+    <section class="card">
+      <h2>Tulis Pesan</h2>
+      <form id="form">
+        <input id="name" placeholder="Nama" maxlength="50" required>
+        <textarea id="text" placeholder="Pesan" maxlength="500" required></textarea>
+        <button type="submit">Kirim</button>
+        <p id="info" class="info"></p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Daftar Pesan</h2>
+      <ul id="list"></ul>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
