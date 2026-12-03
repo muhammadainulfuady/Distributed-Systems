@@ -23,4 +23,6 @@ php -S localhost:3000 -t frontend
 *(Atau gunakan ekstensi VS Code **Live Server** pada `frontend/index.html`.)*
 
 Setelah kedua server berjalan, buka browser ke:
-`http://localhost:3000`
+- **Aplikasi Web (Frontend):** `http://localhost:3000`
+- **Dokumentasi API / Swagger (OpenAPI 3.0):** `http://localhost:8000/docs`
+- **Spesifikasi OpenAPI JSON:** `http://localhost:8000/openapi.json`
