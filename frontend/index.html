@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MPI-SimWeb — Digital Curator of Distributed Computing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Public+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- Floating Glassmorphism Header -->
+  <header class="glass-nav">
+    <div class="container nav-inner">
+      <div class="brand-lockup">
+        <span class="brand-monogram" aria-hidden="true">MPI</span>
+        <div class="brand-text">
+          <span class="label-sm brand-kicker">SISTEM TERDISTRIBUSI · UAS MONOGRAPH</span>
+          <span class="brand-title">MPI-SimWeb</span>
+        </div>
+      </div>
+
+      <div class="nav-meta">
+        <span class="arch-chip">Frontend: Vanilla JS</span>
+        <span class="arch-chip">Backend: Native PHP API</span>
+        <div id="apiStatusPill" class="status-pill status-checking" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="apiStatusText">Memeriksa API PHP...</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-shell">
+    <!-- Academic Hero (Asymmetric Editorial Block) -->
+    <section class="academic-hero" aria-labelledby="heroTitle">
+      <div class="hero-content">
+        <div class="gold-accent-line" aria-hidden="true"></div>
+        <p class="label-sm hero-eyebrow">MESSAGE PASSING INTERFACE · DECOUPLED WEB ARCHITECTURE</p>
+        <h1 id="heroTitle" class="display-lg hero-title">
+          Orkestrasi Komputasi Paralel antar-Rank.
+        </h1>
+        <p class="body-lg hero-subtitle">
+          Eksplorasi model komunikasi <strong>Master–Worker</strong> pada MPI—mulai dari
+          <em>Point-to-Point</em> hingga operasi kolektif—yang dijalankan melalui
+          <strong>REST API PHP murni</strong> dan divisualisasikan secara interaktif oleh
+          <strong>JavaScript</strong>.
+        </p>
+      </div>
+
+      <aside class="hero-editorial-block" aria-label="Ringkasan Arsitektur Sistem">
+        <span class="label-sm hero-block-label">ARSITEKTUR DUA BAHASA</span>
+        <p class="hero-block-lead">
+          Antarmuka mengirim konfigurasi JSON ke backend PHP, lalu PHP mengeksekusi simulasi
+          pembagian beban <code>Rank 0..N-1</code> dan mengembalikan trace komunikasi lengkap.
+        </p>
+        <div class="hero-block-stats">
+          <div class="hero-stat-item">
+            <span class="label-sm">PROTOKOL</span>
+            <strong>HTTP + JSON</strong>
+          </div>
+          <div class="hero-stat-item">
+            <span class="label-sm">PRIMITIF MPI</span>
+            <strong>Send · Bcast · Scatter · Reduce</strong>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Main Asymmetric Workspace -->
+    <section class="workspace-grid" aria-label="Area Kerja Simulasi MPI">
+      <!-- Left Column: MPI Configuration Panel -->
+      <aside class="config-panel surface-low">
+        <div class="panel-header">
+          <span class="label-sm panel-kicker">PANEL 01 · KONFIGURASI</span>
+          <h2 class="headline-md">Parameter Eksekusi</h2>
+          <p class="panel-desc">
+            Atur skenario komunikasi MPI, jumlah proses (<code>MPI_Comm_size</code>), serta deret
+            data yang akan didistribusikan dari <code>Rank 0</code>.
+          </p>
+        </div>
+
+        <form id="mpiForm" class="mpi-form" novalidate>
+          <div class="field-group">
+            <label for="apiBaseInput" class="label-md field-label">URL Backend REST API (PHP)</label>
+            <div class="inline-field-row">
+              <input
+                id="apiBaseInput"
+                name="apiBase"
+                type="url"
+                class="filled-input"
+                value="http://localhost:8000"
+                placeholder="http://localhost:8000"
+                autocomplete="off"
+              />
+              <button type="button" id="btnReconnect" class="btn-secondary btn-compact">
+                Uji Koneksi
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="operationSelect" class="label-md field-label">Skenario / Primitif MPI</label>
+            <select id="operationSelect" name="operation" class="filled-input" required>
+              <option value="scatter_reduce_sum">Scatter + Reduce (MPI_SUM)</option>
+            </select>
+            <p id="operationDescription" class="field-hint">
+              Memuat deskripsi operasi dari endpoint <code>GET /api/mpi/operations</code>...
+            </p>
+          </div>
+
+          <div class="field-group">
+            <div class="label-row">
+              <label for="commSizeInput" class="label-md field-label">
+                Jumlah Proses (<code>MPI_Comm_size</code>)
+              </label>
+              <span id="commSizeBadge" class="gold-badge">4 Ranks</span>
+            </div>
+            <div class="range-shell">
+              <input
+                id="commSizeInput"
+                name="comm_size"
+                type="range"
+                min="2"
+                max="8"
+                step="1"
+                value="4"
+                class="range-slider"
+              />
+              <div class="range-scale" aria-hidden="true">
+                <span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="broadcastGroup" class="field-group is-hidden">
+            <label for="broadcastInput" class="label-md field-label">
+              Nilai Broadcast (<code>MPI_Bcast</code> Pengali)
+            </label>
+            <input
+              id="broadcastInput"
+              name="broadcast_value"
+              type="number"
+              step="any"
+              class="filled-input"
+              value="3"
+              placeholder="Contoh: 3"
+            />
+          </div>
+
+          <div class="field-group">
+            <div class="label-row">
+              <label for="dataInput" class="label-md field-label">
+                Dataset Input (Angka dipisah koma)
+              </label>
+              <button type="button" id="btnRandomData" class="btn-secondary btn-compact">
+                Acak Data
+              </button>
+            </div>
+            <textarea
+              id="dataInput"
+              name="data"
+              rows="3"
+              class="filled-input filled-textarea"
+              placeholder="Contoh: 10, 20, 30, 40, 50, 60, 70, 80"
+              required
+            >10, 20, 30, 40, 50, 60, 70, 80</textarea>
+            <p class="field-hint">Minimal 2 angka dan maksimal 100 angka.</p>
+          </div>
+
+          <div id="formErrorBanner" class="error-banner is-hidden" role="alert"></div>
+
+          <div class="form-actions">
+            <button type="submit" id="btnRunMpi" class="btn-primary">
+              Jalankan MPI via API
+            </button>
+          </div>
+        </form>
+      </aside>
+
+      <!-- Right Column: Topology, Metrics, Trace Console -->
+      <div class="results-column">
+        <!-- Topology & Playback Section -->
+        <section class="topology-section surface-low" aria-labelledby="topologyHeading">
+          <div class="section-top-bar">
+            <div>
+              <span class="label-sm panel-kicker">PANEL 02 · TOPOLOGI KOMUNIKATOR</span>
+              <h2 id="topologyHeading" class="headline-md">Visualisasi Node &amp; Rank MPI</h2>
+            </div>
+
+            <div class="playback-controls">
+              <button type="button" id="btnPlayTrace" class="btn-primary btn-compact" disabled>
+                Play Trace
+              </button>
+              <button type="button" id="btnNextStep" class="btn-secondary btn-compact" disabled>
+                Next Step
+              </button>
+              <button type="button" id="btnResetTrace" class="btn-secondary btn-compact" disabled>
+                Reset
+              </button>
+            </div>
+          </div>
+
+          <!-- Active Step Spotlight Banner -->
+          <div id="activeStepBanner" class="step-spotlight">
+            <span class="label-sm spotlight-tag" id="stepCounterTag">SIAP DIEKSEKUSI</span>
+            <p id="stepMessageText" class="spotlight-text">
+              Tekan <strong>Jalankan MPI via API</strong> untuk mengirim permintaan ke backend PHP
+              dan melihat alur pertukaran pesan antar-rank.
+            </p>
+          </div>
+
+          <!-- Rank Cards Grid -->
+          <div id="ranksGrid" class="ranks-grid" aria-live="polite"></div>
+        </section>
+
+        <!-- Editorial Summary Metrics -->
+        <section class="metrics-strip" aria-label="Ringkasan Hasil Komputasi">
+          <article class="metric-card surface-lowest">
+            <span class="label-sm metric-label">HASIL AKHIR (RANK 0)</span>
+            <div id="metricFinalResult" class="metric-value metric-primary">—</div>
+            <p id="metricOperationName" class="metric-caption">Menunggu eksekusi API</p>
+          </article>
+
+          <article class="metric-card surface-lowest">
+            <span class="label-sm metric-label">TOTAL PESAN MPI</span>
+            <div id="metricTotalMessages" class="metric-value">—</div>
+            <p class="metric-caption">Pertukaran pesan antar-node</p>
+          </article>
+
+          <article class="metric-card surface-lowest">
+            <span class="label-sm metric-label">JUMLAH RANK</span>
+            <div id="metricCommSize" class="metric-value">—</div>
+            <p class="metric-caption"><code>MPI_Comm_size</code> aktif</p>
+          </article>
+
+          <article class="metric-card surface-lowest">
+            <span class="label-sm metric-label">WAKTU API PHP</span>
+            <div id="metricExecTime" class="metric-value">—</div>
+            <p class="metric-caption">Durasi eksekusi backend</p>
+          </article>
+        </section>
+
+        <!-- MPI Execution Trace Console -->
+        <section class="console-section surface-low" aria-labelledby="consoleHeading">
+          <div class="section-top-bar">
+            <div>
+              <span class="label-sm panel-kicker">PANEL 03 · TRACE LOG</span>
+              <h2 id="consoleHeading" class="headline-md">Kronologi Pesan MPI</h2>
+            </div>
+            <span id="traceSummaryBadge" class="gold-badge">0 Langkah</span>
+          </div>
+
+          <ol id="traceConsoleList" class="trace-list">
+            <li class="trace-empty">
+              Belum ada trace komunikasi. Jalankan simulasi untuk melihat log urutan
+              <code>MPI_Scatter</code>, <code>MPI_Send</code>, <code>MPI_Recv</code>,
+              <code>MPI_Bcast</code>, atau <code>MPI_Reduce</code>.
+            </li>
+          </ol>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container editorial-footer">
+    <p class="footer-note">
+      <strong>MPI-SimWeb</strong> — Sistem Terdistribusi · Vanilla HTML/CSS/JS Frontend &amp; Native PHP REST API Backend (Tanpa Framework, Tanpa Database).
+    </p>
+  </footer>
+
+  <script src="./js/api.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
