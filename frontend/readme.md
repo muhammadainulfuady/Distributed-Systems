@@ -1,1 +1,0 @@
-ini folder frontend kita pakai html, css dan js saja
