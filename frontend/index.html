@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Klasifikasi Dry Bean</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/klasifikasi.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="inner">
+            <div class="brand-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M7 4c5.5 0 11 2.5 11 8s-5.5 8-11 8c0-4 .5-11 0-16z" />
+                    <path d="M10.5 7.5c2 1.2 3 3 3 4.5s-1 3.3-3 4.5" />
+                </svg>
+            </div>
+            <div class="brand">
+                Klasifikasi Dry Bean
+                <small>kNN terdistribusi dengan MPI Broadcast, Scatter/Gather &amp; Caching</small>
+            </div>
+        </div>
+    </header>
+
+    <nav class="navbar">
+        <div class="inner">
+            <div class="nav-links">
+                <a href="index.html" class="nav-link active">Klasifikasi</a>
+                <a href="dataset.html" class="nav-link">Dataset</a>
+            </div>
+            <div id="nav-auth" class="nav-auth"></div>
+        </div>
+    </nav>
+
+    <main class="container">
+        <h1>Unggah Gambar Biji Kering</h1>
+        <p class="lead">
+            Seret gambar ke area di bawah atau pilih dari perangkat Anda. Sistem akan mengekstrak 16 fitur morfologi
+            dan mengklasifikasikan biji ke tujuh kelas Dry Bean secara terdistribusi menggunakan MPI.
+        </p>
+
+        <div id="auth-warning" class="alert alert-error" hidden>
+            Anda belum login. Silakan <a href="login.html" style="color:inherit;text-decoration:underline;">Login</a>
+            atau <a href="register.html" style="color:inherit;text-decoration:underline;">Register</a> terlebih dahulu untuk menjalankan klasifikasi.
+        </div>
+
+        <div class="layout">
+            <div class="main-column">
+                <section class="card" aria-labelledby="judul-unggah">
+                    <h2 id="judul-unggah">Gambar</h2>
+
+                    <form id="form-unggah"
+                          novalidate
+                          data-max-mb="5"
+                          data-types="image/jpeg,image/png,image/webp,image/bmp">
+
+                        <div id="dropzone" class="dropzone">
+                            <input type="file"
+                                   id="gambar"
+                                   name="gambar"
+                                   class="sr-only"
+                                   accept=".jpg,.jpeg,.png,.webp,.bmp,image/jpeg,image/png,image/webp,image/bmp"
+                                   aria-label="Pilih gambar"
+                                   aria-describedby="gambar-bantuan gambar-error">
+
+                            <div id="zone-idle" class="zone-body">
+                                <svg class="zone-icon" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                     stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1 .5 7.97"/>
+                                    <path d="M12 12v8"/>
+                                    <path d="M9 15l3-3 3 3"/>
+                                </svg>
+                                <p class="zone-title">Seret &amp; lepas gambar di sini</p>
+                                <p class="zone-sub">atau</p>
+                                <label for="gambar" class="btn btn-primary">Pilih Gambar</label>
+                                <p id="gambar-bantuan" class="hint">
+                                    Format JPG, JPEG, PNG, WEBP, BMP &middot; maksimal 5 MB &middot; satu gambar
+                                </p>
+                            </div>
+
+                            <div id="zone-selected" class="zone-body" hidden>
+                                <img id="preview-img" class="preview-img" alt="Pratinjau gambar yang dipilih">
+                                <p id="file-name" class="file-name"></p>
+                                <p id="file-meta" class="file-meta"></p>
+                                <div class="zone-actions">
+                                    <label for="gambar" class="btn btn-secondary btn-small">Ganti gambar</label>
+                                    <button type="button" id="btn-hapus" class="btn btn-secondary btn-small">Hapus</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p id="gambar-error" class="error" role="alert" hidden></p>
+                        <p id="status" class="sr-only" aria-live="polite"></p>
+
+                        <div class="submit-row">
+                            <button type="submit" id="btn-kirim" class="btn btn-primary btn-block" disabled>
+                                Klasifikasikan
+                            </button>
+                        </div>
+                    </form>
+                </section>
+
+                <section id="hasil" class="card result" aria-labelledby="judul-hasil" hidden>
+                    <div class="result-head">
+                        <h2 id="judul-hasil">Hasil Klasifikasi</h2>
+                        <span id="hasil-cache-badge" class="badge">Cache: MISS</span>
+                    </div>
+
+                    <div class="result-grid">
+                        <img id="hasil-img" class="result-img" alt="Gambar yang diunggah">
+
+                        <div>
+                            <p class="pred-label">Kelas terprediksi</p>
+                            <p id="hasil-kelas" class="pred-class">-</p>
+                            <p id="hasil-k" class="pred-k">Nilai K = -</p>
+
+                            <div class="table-wrap">
+                                <table class="model">
+                                    <thead>
+                                        <tr><th>Model</th><th>Normalisasi + jarak</th><th>Prediksi</th></tr>
+                                    </thead>
+                                    <tbody id="hasil-model-body"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mpi-box">
+                        <h3>Detail Komputasi Terdistribusi (MPI &amp; Caching)</h3>
+                        <div id="mpi-meta" class="mpi-meta"></div>
+                        <div class="table-wrap">
+                            <table class="model">
+                                <thead>
+                                    <tr>
+                                        <th>Worker</th>
+                                        <th>Host</th>
+                                        <th>Jarak</th>
+                                        <th>Chunk Data</th>
+                                        <th>Waktu Hitung</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="mpi-workers-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="result-actions">
+                        <button type="button" id="btn-reset-hasil" class="btn btn-secondary">Klasifikasikan gambar lain</button>
+                        <button type="button" id="btn-clear-cache" class="btn btn-secondary">Bersihkan Cache API</button>
+                    </div>
+                </section>
+            </div>
+
+            <aside class="side" aria-label="Informasi">
+                <section class="card">
+                    <h2>Alur Sistem Terdistribusi</h2>
+                    <ol class="steps">
+                        <li><div><strong>Unggah gambar</strong><span>Foto biji dengan latar polos.</span></div></li>
+                        <li><div><strong>Ekstraksi 16 fitur &amp; Cache</strong><span>Cek cache TTL in-memory sebelum menjalankan MPI.</span></div></li>
+                        <li><div><strong>MPI Broadcast &amp; Scatter</strong><span>Fitur disiarkan dan dataset training dipecah ke worker MPI.</span></div></li>
+                        <li><div><strong>MPI Gather &amp; Voting</strong><span>Hasil lokal tiap node digabung menjadi kelas akhir.</span></div></li>
+                    </ol>
+                </section>
+
+                <section class="card">
+                    <h2>Kelas yang dikenali</h2>
+                    <ul class="chips">
+                        <li>Seker</li>
+                        <li>Barbunya</li>
+                        <li>Bombay</li>
+                        <li>Cali</li>
+                        <li>Dermason</li>
+                        <li>Horoz</li>
+                        <li>Sira</li>
+                    </ul>
+                </section>
+
+                <section class="card">
+                    <h2>Tips foto</h2>
+                    <ul class="tips">
+                        <li>Gunakan latar gelap polos dan pencahayaan merata.</li>
+                        <li>Susun biji tidak saling menempel.</li>
+                        <li>Ambil foto dari atas, tanpa bayangan.</li>
+                    </ul>
+                </section>
+            </aside>
+        </div>
+    </main>
+
+    <footer>
+        &copy; 2026 Klasifikasi Dry Bean &middot; Sistem Terdistribusi (Tanpa Framework)
+    </footer>
+
+    <script src="js/config.js"></script>
+    <script src="js/klasifikasi.js"></script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+/* navigation */
+.tab-nav {
+    display: flex; gap: 6px; flex-wrap: wrap;
+    margin-bottom: 24px; border-bottom: 2px solid var(--border);
+    padding-bottom: 0;
+}
+.tab-btn {
+    padding: 10px 18px; font: inherit; font-weight: 600; font-size: .9rem;
+    background: transparent; border: none; border-bottom: 3px solid transparent;
+    color: var(--muted); cursor: pointer; border-radius: 8px 8px 0 0;
+    transition: color .15s, border-color .15s, background .15s;
+    margin-bottom: -2px;
+}
+.tab-btn:hover { color: var(--title); background: var(--zone-hover); }
+.tab-btn.active { color: var(--btn); border-bottom-color: var(--btn); }
+.tab-panel { display: none; animation: fadeIn .2s ease; }
+.tab-panel.active { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* Info stat cards */
+.info-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 28px; }
+.info-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; text-align: center; }
+.info-card .val { font-size: 1.75rem; font-weight: 800; color: var(--btn); line-height: 1.1; }
+.info-card .lbl { color: var(--muted); font-size: .8125rem; margin-top: 4px; }
+
+/* Horizontal bar chart */
+.bar-list { display: grid; gap: 10px; }
+.bar-item { display: grid; grid-template-columns: 110px 1fr 80px; align-items: center; gap: 12px; }
+.bar-label { font-weight: 600; font-size: .875rem; }
+.bar-track { background: var(--chip-bg); border-radius: 999px; height: 16px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 999px; transition: width .4s ease; }
+.bar-count { font-size: .8125rem; color: var(--muted); text-align: right; font-weight: 600; }
+
+/* Grup badge */
+.grup-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
+.grup-Ukuran { background: #DBEAFE; color: #1E40AF; }
+.grup-Bentuk { background: #D1FAE5; color: #065F46; }
+.grup-ShapeFactor { background: #EDE9FE; color: #5B21B6; }
+@media (prefers-color-scheme: dark) {
+    .grup-Ukuran { background: #1E3A5F; color: #93C5FD; }
+    .grup-Bentuk { background: #064E3B; color: #6EE7B7; }
+    .grup-ShapeFactor { background: #3B2060; color: #C4B5FD; }
+}
+
+/* ANOVA bars */
+.anova-row { display: grid; grid-template-columns: 160px 1fr 90px; align-items: center; gap: 12px; margin-bottom: 8px; }
+.anova-name { font-size: .875rem; font-weight: 600; }
+.anova-val { font-size: .8125rem; color: var(--muted); text-align: right; font-family: monospace; }
+
+/* Tables */
+.tbl-wrap { overflow-x: auto; }
+table.feat, table.agr { width: 100%; border-collapse: collapse; font-size: .875rem; }
+table.feat th, table.feat td,
+table.agr th, table.agr td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+table.feat thead th,
+table.agr thead th { background: var(--btn); color: #fff; font-weight: 600; }
+table.feat td:nth-child(5), table.feat td:nth-child(6),
+table.feat td:nth-child(7), table.feat td:nth-child(8) { text-align: right; font-family: monospace; font-size: .8rem; }
+table.agr td { text-align: right; }
+table.agr td:first-child { text-align: left; font-weight: 700; }
+table.agr .sub { color: rgba(255,255,255,.75); font-size: .75rem; font-weight: 400; }
+
+/* Preprocessing cards */
+.prep-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.prep-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+.prep-num { font-size: 1.75rem; font-weight: 800; color: var(--accent); line-height: 1; margin-bottom: 8px; }
+.prep-title { font-weight: 700; margin-bottom: 4px; color: var(--title); }
+.prep-desc { font-size: .875rem; color: var(--muted); margin: 0; }
+
+/* Note box */
+.note { margin: 14px 0 0; padding: 10px 14px; border-radius: 10px; background: var(--chip-bg); color: var(--muted); font-size: .875rem; }
+
+/* Section divider */
+.sec-hd { margin: 0 0 16px; font-size: 1.05rem; font-weight: 700; color: var(--title); display: flex; align-items: center; gap: 10px; }
+.sec-hd::after { content: ''; flex: 1; height: 1px; background: var(--border); }
