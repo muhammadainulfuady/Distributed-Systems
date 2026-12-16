@@ -273,7 +273,11 @@
                 return;
             }
             if (!result.ok) {
-                showError(result.data.error || 'Gagal memproses gambar.');
+                var errMsg = result.data.error || 'Gagal memproses gambar.';
+                if (result.data.details) {
+                    errMsg += ' (' + result.data.details + ')';
+                }
+                showError(errMsg);
                 return;
             }
             renderResult(result.data);

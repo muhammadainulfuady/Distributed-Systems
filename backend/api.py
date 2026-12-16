@@ -6,6 +6,7 @@ import os
 import secrets
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
 from email.parser import BytesParser
@@ -226,22 +227,45 @@ def cache_info():
 
 def run_mpi_prediction(fitur):
     """Menjalankan worker MPI sebagai proses terdistribusi dan mengambil JSON hasilnya."""
+    fitur_arg = json.dumps(fitur)
     cmd = [
         "mpiexec",
         "-n",
         str(MPI_PROCESS_COUNT),
-        "python",
+        sys.executable,
         "run_mpi_cli.py",
-        json.dumps(fitur),
+        fitur_arg,
     ]
-    result = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        check=True,
-        cwd=BASE_DIR,
-        timeout=MPI_TIMEOUT,
-    )
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=BASE_DIR,
+            timeout=MPI_TIMEOUT,
+        )
+    except subprocess.CalledProcessError as e:
+        err_text = (e.stderr or "") + (e.stdout or "")
+        if "mpi4py" in err_text or "DLL load failed" in err_text:
+            fallback_cmd = [
+                sys.executable,
+                "run_mpi_cli.py",
+                "--fallback-mp",
+                str(MPI_PROCESS_COUNT),
+                fitur_arg,
+            ]
+            result = subprocess.run(
+                fallback_cmd,
+                capture_output=True,
+                text=True,
+                check=True,
+                cwd=BASE_DIR,
+                timeout=MPI_TIMEOUT,
+            )
+        else:
+            raise
+
     stdout = result.stdout.strip()
     if not stdout:
         raise ValueError("Output MPI kosong")
@@ -315,8 +339,8 @@ def ekstrak_16_fitur(img):
     Compactness = EquivDiameter / major if major > 0 else 0
     ShapeFactor1 = major / area if area > 0 else 0
     ShapeFactor2 = minor / area if area > 0 else 0
-    ShapeFactor3 = area / (major ** 2) if area > 0 else 0
-    ShapeFactor4 = area / (major * minor) if (major * minor) > 0 else 0
+    ShapeFactor3 = area / (((major / 2.0) ** 2) * pi) if major > 0 else 0
+    ShapeFactor4 = area / ((major / 2.0) * (minor / 2.0) * pi) if (major * minor) > 0 else 0
 
     if AspectRation < 1.0 or AspectRation > 2.6:
         raise ValueError("Rasio Dimensi Tidak Wajar (Bukan Biji)")
@@ -417,7 +441,8 @@ class APIHandler(BaseHTTPRequestHandler):
         if isinstance(err, subprocess.TimeoutExpired):
             self.send_json(504, {"error": "Komputasi MPI timeout", "timeout_seconds": MPI_TIMEOUT})
         elif isinstance(err, subprocess.CalledProcessError):
-            self.send_json(500, {"error": "Gagal mengeksekusi komputasi MPI", "details": err.stderr})
+            details = (err.stderr or "").strip() or (err.stdout or "").strip()
+            self.send_json(500, {"error": "Gagal mengeksekusi komputasi MPI", "details": details})
         elif isinstance(err, json.JSONDecodeError):
             self.send_json(500, {"error": "Format output MPI bukan JSON valid"})
         elif isinstance(err, ValueError):
