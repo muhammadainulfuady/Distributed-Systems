@@ -22,11 +22,24 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODELOC = os.path.join(BASE_DIR, "Models")
 DB_PATH = os.path.join(BASE_DIR, "users.db")
 
-# KONFIGURASI CACHE, MPI, & AUTH
+# KONFIGURASI CACHE, MPI, RATE LIMIT, CONCURRENCY, & AUTH
 CACHE = {}
 CACHE_LOCK = threading.Lock()
 CACHE_TTL = 300  # detik
 CACHE_STATS = {"hit": 0, "miss": 0}
+
+RATE_LIMIT_MAX_REQUESTS = int(os.getenv("RATE_LIMIT_MAX_REQUESTS", "10"))
+RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
+RATE_LIMIT_STORE = {}  # client_key -> list[timestamp]
+RATE_LIMIT_LOCK = threading.Lock()
+RATE_LIMIT_STATS = {"allowed": 0, "blocked": 0}
+
+MAX_CONCURRENT_COMPUTE = int(os.getenv("MAX_CONCURRENT_COMPUTE", "2"))
+CONCURRENCY_TIMEOUT_SECONDS = int(os.getenv("CONCURRENCY_TIMEOUT_SECONDS", "10"))
+COMPUTE_SEMAPHORE = threading.Semaphore(MAX_CONCURRENT_COMPUTE)
+CONCURRENCY_LOCK = threading.Lock()
+CONCURRENCY_STATS = {"active": 0, "queued": 0, "max_active_seen": 0, "rejected": 0}
+
 MPI_PROCESS_COUNT = int(os.getenv("MPI_PROCESS_COUNT", "3"))
 MPI_TIMEOUT = int(os.getenv("MPI_TIMEOUT", "120"))
 TOKEN_TTL = int(os.getenv("TOKEN_TTL", "86400"))  # 24 jam
@@ -223,6 +236,62 @@ def cache_info():
         }
 
 
+# === RATE LIMITING (SLIDING WINDOW) & CONCURRENCY CONTROL (SEMAPHORE) ===
+
+def check_rate_limit(client_key):
+    """Periksa batas request per client menggunakan algoritma Sliding Window."""
+    now = time.time()
+    cutoff = now - RATE_LIMIT_WINDOW_SECONDS
+
+    with RATE_LIMIT_LOCK:
+        # Bersihkan timestamp lama di luar window
+        timestamps = [ts for ts in RATE_LIMIT_STORE.get(client_key, []) if ts > cutoff]
+        if len(timestamps) >= RATE_LIMIT_MAX_REQUESTS:
+            RATE_LIMIT_STORE[client_key] = timestamps
+            RATE_LIMIT_STATS["blocked"] += 1
+            retry_after = max(1, int(math.ceil(RATE_LIMIT_WINDOW_SECONDS - (now - timestamps[0]))))
+            return False, retry_after, 0
+
+        timestamps.append(now)
+        RATE_LIMIT_STORE[client_key] = timestamps
+        RATE_LIMIT_STATS["allowed"] += 1
+        remaining = max(0, RATE_LIMIT_MAX_REQUESTS - len(timestamps))
+        return True, 0, remaining
+
+
+def rate_limit_info():
+    now = time.time()
+    cutoff = now - RATE_LIMIT_WINDOW_SECONDS
+    with RATE_LIMIT_LOCK:
+        active_clients = 0
+        for key in list(RATE_LIMIT_STORE.keys()):
+            valid = [ts for ts in RATE_LIMIT_STORE[key] if ts > cutoff]
+            if valid:
+                RATE_LIMIT_STORE[key] = valid
+                active_clients += 1
+            else:
+                del RATE_LIMIT_STORE[key]
+        return {
+            "max_requests": RATE_LIMIT_MAX_REQUESTS,
+            "window_seconds": RATE_LIMIT_WINDOW_SECONDS,
+            "active_clients": active_clients,
+            "allowed_total": RATE_LIMIT_STATS["allowed"],
+            "blocked_total": RATE_LIMIT_STATS["blocked"],
+        }
+
+
+def concurrency_info():
+    with CONCURRENCY_LOCK:
+        return {
+            "max_concurrent": MAX_CONCURRENT_COMPUTE,
+            "queue_timeout_seconds": CONCURRENCY_TIMEOUT_SECONDS,
+            "active": CONCURRENCY_STATS["active"],
+            "queued": CONCURRENCY_STATS["queued"],
+            "max_active_seen": CONCURRENCY_STATS["max_active_seen"],
+            "rejected_total": CONCURRENCY_STATS["rejected"],
+        }
+
+
 # === EKSTRAKSI FITUR & EKSEKUSI MPI ===
 
 def run_mpi_prediction(fitur):
@@ -273,7 +342,7 @@ def run_mpi_prediction(fitur):
 
 
 def predict_with_cache(fitur):
-    """Cek cache terlebih dahulu; jika MISS, jalankan MPI lalu simpan hasilnya."""
+    """Cek cache terlebih dahulu; jika MISS, batasi konkurensi lalu jalankan MPI Broadcast."""
     key = cache_key(fitur)
     cached = cache_get(key)
     if cached:
@@ -281,19 +350,53 @@ def predict_with_cache(fitur):
         response["cache"] = "HIT"
         response["cache_key"] = key[:12]
         response["cache_info"] = cache_info()
+        response["concurrency"] = concurrency_info()
+        topics = dict(response.get("distributed_topics") or {})
+        topics["caching"] = True
+        topics["rate_limiting_and_concurrency_control"] = True
+        response["distributed_topics"] = topics
         return 200, response
 
-    started = time.perf_counter()
-    response_json = run_mpi_prediction(fitur)
-    api_ms = round((time.perf_counter() - started) * 1000, 2)
+    with CONCURRENCY_LOCK:
+        CONCURRENCY_STATS["queued"] += 1
+
+    acquired = COMPUTE_SEMAPHORE.acquire(timeout=CONCURRENCY_TIMEOUT_SECONDS)
+    if not acquired:
+        with CONCURRENCY_LOCK:
+            CONCURRENCY_STATS["queued"] = max(0, CONCURRENCY_STATS["queued"] - 1)
+            CONCURRENCY_STATS["rejected"] += 1
+        return 503, {
+            "error": "Server sedang sibuk memproses antrean klasifikasi lain. Coba lagi beberapa saat.",
+            "concurrency": concurrency_info(),
+        }
+
+    try:
+        with CONCURRENCY_LOCK:
+            CONCURRENCY_STATS["queued"] = max(0, CONCURRENCY_STATS["queued"] - 1)
+            CONCURRENCY_STATS["active"] += 1
+            if CONCURRENCY_STATS["active"] > CONCURRENCY_STATS["max_active_seen"]:
+                CONCURRENCY_STATS["max_active_seen"] = CONCURRENCY_STATS["active"]
+
+        started = time.perf_counter()
+        response_json = run_mpi_prediction(fitur)
+        api_ms = round((time.perf_counter() - started) * 1000, 2)
+    finally:
+        with CONCURRENCY_LOCK:
+            CONCURRENCY_STATS["active"] = max(0, CONCURRENCY_STATS["active"] - 1)
+        COMPUTE_SEMAPHORE.release()
 
     if response_json.get("status") != "ok":
         return 500, response_json
 
+    topics = dict(response_json.get("distributed_topics") or {})
+    topics["caching"] = True
+    topics["rate_limiting_and_concurrency_control"] = True
+    response_json["distributed_topics"] = topics
     response_json["cache"] = "MISS"
     response_json["cache_key"] = key[:12]
     response_json["api_execution_ms"] = api_ms
     response_json["cache_info"] = cache_info()
+    response_json["concurrency"] = concurrency_info()
     cache_set(key, dict(response_json))
     return 200, response_json
 
@@ -382,15 +485,48 @@ class APIHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header(
+            "Access-Control-Expose-Headers",
+            "X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Window, Retry-After",
+        )
 
-    def send_json(self, status_code, payload):
+    def send_json(self, status_code, payload, extra_headers=None):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, str(v))
         self._send_cors_headers()
         self.end_headers()
         self.wfile.write(body)
+
+    def _enforce_rate_limit(self, user):
+        client_key = f"user:{user['id']}" if user and user.get("id") else f"ip:{self.client_address[0]}"
+        allowed, retry_after, remaining = check_rate_limit(client_key)
+        headers = {
+            "X-RateLimit-Limit": RATE_LIMIT_MAX_REQUESTS,
+            "X-RateLimit-Remaining": remaining,
+            "X-RateLimit-Window": RATE_LIMIT_WINDOW_SECONDS,
+        }
+        if not allowed:
+            headers["Retry-After"] = retry_after
+            self.send_json(
+                429,
+                {
+                    "error": f"Terlalu banyak permintaan. Coba lagi dalam {retry_after} detik.",
+                    "retry_after_seconds": retry_after,
+                    "rate_limit": {
+                        "limit": RATE_LIMIT_MAX_REQUESTS,
+                        "remaining": 0,
+                        "window_seconds": RATE_LIMIT_WINDOW_SECONDS,
+                    },
+                },
+                extra_headers=headers,
+            )
+            return None
+        return headers
 
     def _read_body(self):
         raw_len = self.headers.get("Content-Length")
@@ -477,18 +613,31 @@ class APIHandler(BaseHTTPRequestHandler):
                     ],
                     "distributed_topics": {
                         "mpi_broadcast": True,
-                        "mpi_scatter_gather_data_parallelism": True,
                         "caching": True,
+                        "rate_limiting_and_concurrency_control": True,
                     },
                     "auth_required": REQUIRE_AUTH,
                     "mpi_process_count": MPI_PROCESS_COUNT,
                     "cache": cache_info(),
+                    "rate_limit": rate_limit_info(),
+                    "concurrency": concurrency_info(),
                 },
             )
             return
 
         if path == "/cache-info":
             self.send_json(200, {"status": "ok", "cache": cache_info()})
+            return
+
+        if path == "/rate-limit-info":
+            self.send_json(
+                200,
+                {
+                    "status": "ok",
+                    "rate_limit": rate_limit_info(),
+                    "concurrency": concurrency_info(),
+                },
+            )
             return
 
         if path == "/me":
@@ -550,49 +699,71 @@ class APIHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/ekstrak":
-            if not self._require_auth():
+            user = self._require_auth()
+            if not user:
+                return
+            rl_headers = self._enforce_rate_limit(user)
+            if rl_headers is None:
                 return
             try:
                 img, err_resp = self._decode_uploaded_image()
                 if err_resp:
-                    self.send_json(*err_resp)
+                    self.send_json(*err_resp, extra_headers=rl_headers)
                     return
                 fitur = ekstrak_16_fitur(img)
-                self.send_json(200, {"fitur": fitur, "status": "ok"})
+                self.send_json(200, {"fitur": fitur, "status": "ok"}, extra_headers=rl_headers)
             except ValueError as e:
-                self.send_json(400, {"error": str(e)})
+                self.send_json(400, {"error": str(e)}, extra_headers=rl_headers)
             except Exception as e:
-                self.send_json(500, {"error": str(e)})
+                self.send_json(500, {"error": str(e)}, extra_headers=rl_headers)
             return
 
         if path == "/prediksi-mpi":
-            if not self._require_auth():
+            user = self._require_auth()
+            if not user:
+                return
+            rl_headers = self._enforce_rate_limit(user)
+            if rl_headers is None:
                 return
             data = self._read_json_body()
             if not data or "fitur" not in data:
-                self.send_json(400, {"error": "Data fitur tidak ditemukan"})
+                self.send_json(400, {"error": "Data fitur tidak ditemukan"}, extra_headers=rl_headers)
                 return
             try:
                 fitur = normalize_fitur(data["fitur"])
                 status_code, payload = predict_with_cache(fitur)
-                self.send_json(status_code, payload)
+                payload["rate_limit"] = {
+                    "limit": RATE_LIMIT_MAX_REQUESTS,
+                    "remaining": rl_headers["X-RateLimit-Remaining"],
+                    "window_seconds": RATE_LIMIT_WINDOW_SECONDS,
+                }
+                self.send_json(status_code, payload, extra_headers=rl_headers)
             except Exception as e:
                 self._handle_mpi_error(e)
             return
 
         if path == "/analisis-mpi":
-            if not self._require_auth():
+            user = self._require_auth()
+            if not user:
+                return
+            rl_headers = self._enforce_rate_limit(user)
+            if rl_headers is None:
                 return
             try:
                 img, err_resp = self._decode_uploaded_image()
                 if err_resp:
-                    self.send_json(*err_resp)
+                    self.send_json(*err_resp, extra_headers=rl_headers)
                     return
                 fitur = normalize_fitur(ekstrak_16_fitur(img))
                 status_code, payload = predict_with_cache(fitur)
                 if status_code == 200:
                     payload["fitur"] = fitur
-                self.send_json(status_code, payload)
+                payload["rate_limit"] = {
+                    "limit": RATE_LIMIT_MAX_REQUESTS,
+                    "remaining": rl_headers["X-RateLimit-Remaining"],
+                    "window_seconds": RATE_LIMIT_WINDOW_SECONDS,
+                }
+                self.send_json(status_code, payload, extra_headers=rl_headers)
             except Exception as e:
                 self._handle_mpi_error(e)
             return

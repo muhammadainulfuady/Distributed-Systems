@@ -105,9 +105,17 @@
         window.AppConfig.apiFetch('/info')
             .then(function (r) { return r.json(); })
             .then(function (info) {
+                var rlText = info.rate_limit
+                    ? (info.rate_limit.max_requests + ' req/' + info.rate_limit.window_seconds + 's')
+                    : '-';
+                var concText = info.concurrency
+                    ? (info.concurrency.active + '/' + info.concurrency.max_concurrent)
+                    : '-';
                 statusEl.textContent = 'API Online (' + info.server + ') \u00B7 Model: ' +
                     info.model_version + ' \u00B7 MPI Nodes: ' + info.mpi_process_count +
-                    ' \u00B7 Cache Size: ' + (info.cache ? info.cache.size : 0);
+                    ' \u00B7 Cache: ' + (info.cache ? info.cache.size : 0) +
+                    ' \u00B7 Rate Limit: ' + rlText +
+                    ' \u00B7 Konkurensi: ' + concText;
             })
             .catch(function () {
                 statusEl.textContent = 'API Offline (pastikan python api.py berjalan di port 5000).';

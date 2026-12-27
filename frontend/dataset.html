@@ -18,7 +18,7 @@
             </div>
             <div class="brand">
                 Klasifikasi Dry Bean
-                <small>kNN terdistribusi dengan MPI Broadcast, Scatter/Gather &amp; Caching</small>
+                <small>kNN terdistribusi dengan MPI Broadcast, Caching &amp; Rate Limiting</small>
             </div>
         </div>
     </header>
@@ -143,8 +143,8 @@
                 </div>
                 <div class="prep-card">
                     <div class="prep-num">03</div>
-                    <div class="prep-title">Partisi Data MPI</div>
-                    <p class="prep-desc">Dataset training dipecah (Scatter) ke beberapa node MPI untuk komputasi jarak kNN paralel.</p>
+                    <div class="prep-title">Rate Limiting &amp; Concurrency</div>
+                    <p class="prep-desc">Sliding window membatasi frekuensi request per client dan semaphore membatasi proses komputasi aktif bersamaan.</p>
                 </div>
                 <div class="prep-card">
                     <div class="prep-num">04</div>
