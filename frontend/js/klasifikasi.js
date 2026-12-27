@@ -101,9 +101,9 @@
         }
 
         document.getElementById('hasil-kelas').textContent = data.kelas || '-';
-        var kVal = (data.distribution && data.distribution.k) ? data.distribution.k : '-';
+        var kVal = (data.broadcast_info && data.broadcast_info.k) ? data.broadcast_info.k : '-';
         document.getElementById('hasil-k').textContent = 'Nilai K = ' + kVal +
-            ' \u00B7 Global kNN = ' + (data.global_knn_class || data.kelas || '-');
+            ' \u00B7 Mode = ' + (data.backend_mode || 'mpi4py');
 
         var cacheBadge = document.getElementById('hasil-cache-badge');
         var isHit = data.cache === 'HIT';
@@ -116,7 +116,7 @@
         var rows = [
             { nama: 'M1', ket: 'Z-score + Euclidean', val: data.m1 },
             { nama: 'M2', ket: 'Z-score + Manhattan', val: data.m2 },
-            { nama: 'M3', ket: 'Z-score + Euclidean (Rank 2)', val: data.m3 }
+            { nama: 'M3', ket: 'Z-score + Euclidean', val: data.m3 }
         ];
         rows.forEach(function (r) {
             var tr = document.createElement('tr');
@@ -128,17 +128,22 @@
         trFinal.innerHTML = '<td>Voting</td><td>suara terbanyak</td><td>' + (data.voting || data.kelas || '-') + '</td>';
         tbody.appendChild(trFinal);
 
-        // Info MPI & Cache
+        // Info MPI Broadcast, Caching, Rate Limiting & Concurrency
         var mpiMeta = document.getElementById('mpi-meta');
         mpiMeta.innerHTML = '';
         var badges = [
-            'MPI Nodes: ' + (data.mpi_nodes_used || '-'),
             'MPI Broadcast: ' + ((data.distributed_topics && data.distributed_topics.mpi_broadcast) ? 'Aktif' : 'Tidak'),
-            'Scatter/Gather: ' + ((data.distributed_topics && data.distributed_topics.mpi_scatter_gather_data_parallelism) ? 'Aktif' : 'Tidak'),
-            'MPI Time: ' + (data.execution_ms || '-') + ' ms'
+            'MPI Nodes: ' + (data.mpi_nodes_used || '-'),
+            'Waktu Eksekusi: ' + (data.execution_ms || '-') + ' ms'
         ];
         if (data.cache_info) {
             badges.push('Cache Hit/Miss: ' + data.cache_info.hits + '/' + data.cache_info.misses);
+        }
+        if (data.rate_limit) {
+            badges.push('Sisa Kuota: ' + data.rate_limit.remaining + '/' + data.rate_limit.limit + ' (' + data.rate_limit.window_seconds + 's)');
+        }
+        if (data.concurrency) {
+            badges.push('Konkurensi: ' + data.concurrency.active + '/' + data.concurrency.max_concurrent + ' aktif');
         }
         badges.forEach(function (text) {
             var span = document.createElement('span');
@@ -149,15 +154,38 @@
 
         var workerBody = document.getElementById('mpi-workers-body');
         workerBody.innerHTML = '';
-        var workers = (data.distribution && data.distribution.workers) ? data.distribution.workers : [];
-        workers.forEach(function (w) {
+        var bInfo = data.broadcast_info || {};
+        var cInfo = data.cache_info || {};
+        var rlInfo = data.rate_limit || {};
+        var concInfo = data.concurrency || {};
+        var summaryRows = [
+            {
+                name: 'MPI Broadcast',
+                val: (bInfo.nodes_reached || data.mpi_nodes_used || '-') + ' proses',
+                note: 'Root rank ' + (bInfo.root_rank !== undefined ? bInfo.root_rank : 0) + ' (' + (bInfo.host || '-') + '), ' + (bInfo.total_rows || '-') + ' baris dataset'
+            },
+            {
+                name: 'In-Memory Caching',
+                val: data.cache || 'MISS',
+                note: 'TTL ' + (cInfo.ttl_seconds || 300) + 's \u00B7 Ukuran ' + (cInfo.size !== undefined ? cInfo.size : '-') + ' item \u00B7 Key ' + (data.cache_key || '-')
+            },
+            {
+                name: 'Rate Limiting',
+                val: (rlInfo.remaining !== undefined ? rlInfo.remaining : '-') + ' / ' + (rlInfo.limit !== undefined ? rlInfo.limit : '-'),
+                note: 'Sliding window ' + (rlInfo.window_seconds || 60) + ' detik per client (HTTP 429 jika penuh)'
+            },
+            {
+                name: 'Concurrency Control',
+                val: 'Maks ' + (concInfo.max_concurrent !== undefined ? concInfo.max_concurrent : '-') + ' paralel',
+                note: 'Aktif: ' + (concInfo.active !== undefined ? concInfo.active : 0) + ' \u00B7 Antre: ' + (concInfo.queued !== undefined ? concInfo.queued : 0) + ' \u00B7 Puncak: ' + (concInfo.max_active_seen !== undefined ? concInfo.max_active_seen : 0)
+            }
+        ];
+        summaryRows.forEach(function (s) {
             var tr = document.createElement('tr');
             tr.innerHTML =
-                '<td>Rank ' + w.rank + ' (' + w.key + ')</td>' +
-                '<td>' + w.host + '</td>' +
-                '<td>' + w.distance_mode + '</td>' +
-                '<td>' + w.chunk_rows + ' baris</td>' +
-                '<td>' + w.compute_ms + ' ms</td>';
+                '<td><strong>' + s.name + '</strong></td>' +
+                '<td>' + s.val + '</td>' +
+                '<td>' + s.note + '</td>';
             workerBody.appendChild(tr);
         });
 
@@ -272,8 +300,21 @@
                 showError('Sesi berakhir. Silakan login kembali.');
                 return;
             }
+            if (result.status === 429) {
+                var retrySec = result.data.retry_after_seconds ? (' Tunggu ' + result.data.retry_after_seconds + ' detik.') : '';
+                showError((result.data.error || 'Terlalu banyak permintaan.') + retrySec);
+                return;
+            }
+            if (result.status === 503) {
+                showError(result.data.error || 'Server sedang sibuk memproses antrean lain.');
+                return;
+            }
             if (!result.ok) {
-                showError(result.data.error || 'Gagal memproses gambar.');
+                var errMsg = result.data.error || 'Gagal memproses gambar.';
+                if (result.data.details) {
+                    errMsg += ' (' + result.data.details + ')';
+                }
+                showError(errMsg);
                 return;
             }
             renderResult(result.data);

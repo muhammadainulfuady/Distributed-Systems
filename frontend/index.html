@@ -18,7 +18,7 @@
             </div>
             <div class="brand">
                 Klasifikasi Dry Bean
-                <small>kNN terdistribusi dengan MPI Broadcast, Scatter/Gather &amp; Caching</small>
+                <small>kNN terdistribusi dengan MPI Broadcast, Caching &amp; Rate Limiting</small>
             </div>
         </div>
     </header>
@@ -127,17 +127,15 @@
                     </div>
 
                     <div class="mpi-box">
-                        <h3>Detail Komputasi Terdistribusi (MPI &amp; Caching)</h3>
+                        <h3>Detail Sistem Terdistribusi (MPI Broadcast, Caching &amp; Rate Limiting)</h3>
                         <div id="mpi-meta" class="mpi-meta"></div>
                         <div class="table-wrap">
                             <table class="model">
                                 <thead>
                                     <tr>
-                                        <th>Worker</th>
-                                        <th>Host</th>
-                                        <th>Jarak</th>
-                                        <th>Chunk Data</th>
-                                        <th>Waktu Hitung</th>
+                                        <th>Komponen</th>
+                                        <th>Status / Nilai</th>
+                                        <th>Keterangan</th>
                                     </tr>
                                 </thead>
                                 <tbody id="mpi-workers-body"></tbody>
@@ -157,9 +155,9 @@
                     <h2>Alur Sistem Terdistribusi</h2>
                     <ol class="steps">
                         <li><div><strong>Unggah gambar</strong><span>Foto biji dengan latar polos.</span></div></li>
+                        <li><div><strong>Rate Limiting &amp; Concurrency</strong><span>Sliding window per client &amp; semaphore batas komputasi aktif.</span></div></li>
                         <li><div><strong>Ekstraksi 16 fitur &amp; Cache</strong><span>Cek cache TTL in-memory sebelum menjalankan MPI.</span></div></li>
-                        <li><div><strong>MPI Broadcast &amp; Scatter</strong><span>Fitur disiarkan dan dataset training dipecah ke worker MPI.</span></div></li>
-                        <li><div><strong>MPI Gather &amp; Voting</strong><span>Hasil lokal tiap node digabung menjadi kelas akhir.</span></div></li>
+                        <li><div><strong>MPI Broadcast &amp; Voting</strong><span>Fitur disiarkan ke proses MPI lalu diklasifikasikan dengan voting kNN.</span></div></li>
                     </ol>
                 </section>
 
